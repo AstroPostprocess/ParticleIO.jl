@@ -1,7 +1,26 @@
-"""One repeated raw tag, with per-member datatype indices and record offsets in occurrence order."""
+#########################################################################################################################################################################
+######################################################################## Definition of Structure ########################################################################
+#########################################################################################################################################################################
+
+"""
+    PhantomColumnGroupInfo{N}
+
+Metadata describing a group of columns sharing the same name in a Phantom binary dump file.
+
+# Type Parameters
+- `N`: Number of columns in the group.
+
+# Fields
+- `name :: String`: Shared name of the columns.
+- `dtype_indices :: NTuple{N,UInt8}`: Datatype group index of each column in the Phantom binary format.
+- `data_record_offsets :: NTuple{N,Int64}`: Byte offset of each column's data record.
+"""
 struct PhantomColumnGroupInfo{N}
     name                :: String
     dtype_indices       :: NTuple{N,UInt8}
     data_record_offsets :: NTuple{N,Int64}
-
 end
+
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

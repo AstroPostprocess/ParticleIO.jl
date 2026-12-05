@@ -87,33 +87,7 @@ function _show_structure_parameters(io :: Base.IO, P, B, S, R)
 end
 
 # Display the two namespaces separately; group indices do not count physical columns.
-function _show_block_columns(io :: Base.IO, block :: PhantomBlockInfo, dtypes = nothing; indent :: String = "      ")
-    println(io)
-    printstyled(io, indent, "columns"; bold = true, color = :blue)
-    isempty(block.columns) && print(io, " (empty)")
-    for (c, column) in enumerate(block.columns)
-        println(io)
-        print(io, indent, "  ", rpad(string(c), 6))
-        printstyled(io, rpad(strip(column.name), 16); color = :green)
-        isnothing(dtypes) || print(io, "  ", dtypes[Int(column.dtype_index)])
-    end
-    println(io)
-    printstyled(io, indent, "column_groups"; bold = true, color = :magenta)
-    isempty(block.column_groups) && print(io, " (empty)")
-    for (g, group) in enumerate(block.column_groups)
-        println(io)
-        print(io, indent, "  ", rpad(string(g), 6))
-        printstyled(io, rpad(strip(group.name), 16); color = :green)
-        print(io, "  ", length(group.dtype_indices), " columns")
-        if !isnothing(dtypes)
-            for (i, index) in enumerate(group.dtype_indices)
-                println(io)
-                print(io, indent, "    ", i, " ", dtypes[Int(index)])
-            end
-        end
-    end
-    return nothing
-end
+
 
 function _show_partition_blocks(io :: Base.IO, partition :: PhantomPartitionInfo, dtypes = nothing; indent :: String = "  ")
     for (b, block) in enumerate(partition.blocks)
@@ -184,11 +158,5 @@ Base.show(io :: Base.IO, data :: PhantomBlockData{S, R}) where {S, R} = print(io
 function Base.show(io :: Base.IO, :: MIME"text/plain", data :: PhantomPartitionData{B}) where {B}
     printstyled(io, "PhantomPartitionData{$B}"; bold = true, color = :cyan)
     _show_partition_blocks(io, data.metadata)
-    return nothing
-end
-
-function Base.show(io :: Base.IO, :: MIME"text/plain", data :: PhantomBlockData{S, R}) where {S, R}
-    printstyled(io, "PhantomBlockData{$S, $R}"; bold = true, color = :cyan)
-    _show_block_columns(io, data.metadata; indent = "  ")
     return nothing
 end

@@ -1,3 +1,4 @@
-struct ParticleTable
-
+mutable struct ParticleTable
+    column :: NamedTuple
+    metadata
 end

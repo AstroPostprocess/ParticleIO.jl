@@ -4,7 +4,7 @@ using TypedTables
 abstract type AbstractPartType end
 
 struct PhantomPartType{I} <: AbstractPartType end
-struct GadgetoPartType{I} <: AbstractPartType end
+struct GadgetPartType{I} <: AbstractPartType end
 
 abstract type AbstractParticleColumn{T <: Number} end
 
