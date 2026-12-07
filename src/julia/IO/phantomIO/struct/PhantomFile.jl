@@ -1,45 +1,33 @@
+#########################################################################################################################################################################
+######################################################################## Definition of Structure ########################################################################
+#########################################################################################################################################################################
+
 """
-    PhantomFile{P, B, S, R, TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE}
+    PhantomFile{P,B,S,R,TI,TF}
 
-Indexed metadata container for a Phantom native binary dump file.
-
-Stores the file identifier, typed global headers, and the ordered partition/block/column
-structure together with byte offsets for deferred particle-data access. Particle values
-are stored separately in `PhantomData`, loaded through `read_data(file)`.
+Indexed metadata for a Phantom binary dump file, including global headers, partition and block structures, and byte offsets for deferred particle-data access.
 
 # Type Parameters
-- `P` : Number of partitions in the file. Must be positive.
-- `B` : Number of array blocks in each partition.
-- `S` : Tuple of single-column counts per block, with length `B`.
-- `R` : Tuple of repeated-name group counts per block, with length `B`; not the number of group members.
-- `TI <: _PHANTOM_INT_TYPE` : Default integer datatype, either `Int32` or `Int64`.
-- `TF <: _PHANTOM_REAL_TYPE` : Default real datatype, either `Float32` or `Float64`.
+- `P`: Number of partitions in the file.
+- `B`: Number of blocks per partition.
+- `S`: Tuple of individual column counts for each block.
+- `R`: Tuple of column group counts for each block.
+- `TI`: Default integer type (`Int32` or `Int64`).
+- `TF`: Default floating-point type (`Float32` or `Float64`).
 
 # Fields
-- `filename :: String` : Source path used when loading particle values without an explicit stream.
-  Stored as supplied, without conversion to an absolute path.
-- `file_identifier :: String` : File identifier. File indexing preserves the full 100-byte payload,
-  including whitespace padding.
-- `file_tags :: Vector{Symbol}` : Ordered physics tags, independent of the original identifier.
-  Parsed when reading a file; optional and empty by default for programmatic construction.
-- `headers :: PhantomHeaders{TI, TF}` : Eight typed global-header blocks, separating single values
-  from repeated-name tuples while preserving raw names and member order within each tuple.
-- `sections :: PhantomSectionOffsets{P}` : Absolute, zero-based byte offsets for the capture pattern,
-  file identifier, global header, and each partition's metadata and particle-data sections.
-- `partitions :: NTuple{P, PhantomPartitionInfo{B}}` : Ordered partitions. Each contains `B` blocks;
-  `partitions[p].blocks[b].columns[c]` gives the name, datatype-group index, and data-record offset
-  of single column `c`. Repeated tags are stored in `column_groups`, with a datatype index and offset
-  per member. Each block also stores its particle count and eight datatype-group array counts.
+- `filename :: String`: Source file path used for deferred particle-data loading.
+- `file_identifier :: String`: Original file identifier, including whitespace padding.
+- `file_tags :: Vector{Symbol}`: Ordered physics tags associated with the file.
+- `headers :: PhantomHeaders{TI,TF}`: Metadata for the eight global-header datatype groups.
+- `sections :: PhantomSectionOffsets{P}`: Absolute byte offsets of the file sections and partitions.
+- `partitions :: NTuple{P,PhantomPartitionInfo{B}}`: Metadata for the partitions and their particle blocks.
 
 # Notes
-Partition and block counts are fixed by tuple storage. Column metadata are also tuples;
-Construction checks their lengths against `S` and `R`, and schemas across partitions.
-Particle counts may differ between partitions.
-The struct is immutable, but `file_tags` and the vectors inside its header groups remain mutable.
-Use `push!`, `empty!`, or `append!` to edit tags without changing the original identifier.
-
-`TI` and `TF` describe only the default datatype groups. Use `phantom_dtypes(file)` together
-with a column's `dtype_index` to resolve its actual element type.
+- Particle values are stored separately in `PhantomData` and can be loaded using `read_data(file)`.
+- Corresponding blocks across partitions must share the same column names, groups, and datatypes.
+- `TI` and `TF` specify only the default datatype groups. Use `phantom_dtypes(file)` to resolve the actual column datatypes.
+- The struct is immutable, but `file_tags` and the vectors within `headers` remain mutable.
 """
 struct PhantomFile{P, B, S, R, TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE}
     filename        :: String
@@ -49,24 +37,43 @@ struct PhantomFile{P, B, S, R, TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE
     sections        :: PhantomSectionOffsets{P}
     partitions      :: NTuple{P, PhantomPartitionInfo{B}}
 
+    # Constructor with verification
     function PhantomFile{P, B, S, R, TI, TF}(filename :: String, identifier :: String, headers :: PhantomHeaders{TI, TF}, sections :: PhantomSectionOffsets{P}, partitions :: NTuple{P, PhantomPartitionInfo{B}}; file_tags :: Vector{Symbol} = Symbol[]) where {P, B, S, R, TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE}
+        # Partition count verification
         P > 0 || throw(ArgumentError("At least one partition is required"))
+
+        # Column count tuple verification
         S isa Tuple && R isa Tuple || throw(ArgumentError("S and R must be tuples"))
         length(S) == length(R) == B || throw(DimensionMismatch("Block counts do not match S and R"))
         all(n -> n isa Int && n >= 0, (S..., R...)) || throw(ArgumentError("Invalid column counts"))
+
+        # Reference schema from the first partition
         reference = first(partitions)
+
+        # Block column counts and schema consistency verification
         for partition in partitions, b in 1:B
             block = partition.blocks[b]
+
+            # Individual column and group count verification
             length(block.columns) == S[b] && length(block.column_groups) == R[b] ||
                 throw(DimensionMismatch("Partition single/group counts do not match S and R"))
+
+            # Column names and datatype consistency across partitions
             expected = reference.blocks[b]
             map(c -> (c.name, c.dtype_index), block.columns) == map(c -> (c.name, c.dtype_index), expected.columns) &&
                 map(g -> (g.name, g.dtype_indices), block.column_groups) == map(g -> (g.name, g.dtype_indices), expected.column_groups) ||
                 throw(ArgumentError("Corresponding partition blocks must share names, group sizes, and datatypes"))
         end
+
+        # Return the structure
         return new{P, B, S, R, TI, TF}(filename, identifier, file_tags, headers, sections, partitions)
     end
 end
+
+
+#########################################################################################################################################################################
+############################################################################## Constructors #############################################################################
+#########################################################################################################################################################################
 
 """
     PhantomFile(filename :: String, identifier :: String, headers :: PhantomHeaders{TI, TF}, sections :: PhantomSectionOffsets{P}, partitions :: NTuple{P, PhantomPartitionInfo{B}}; file_tags=Symbol[])
@@ -94,48 +101,6 @@ function PhantomFile(filename :: String, identifier :: String, headers :: Phanto
     groups = map(block -> length(block.column_groups), first(partitions).blocks)
     return PhantomFile{P, B, singles, groups, TI, TF}(filename, identifier, headers, sections, partitions; file_tags)
 end
-
-"""
-    phantom_dtypes(file::PhantomFile)
-    phantom_dtypes(::Type{TI}, ::Type{TF})
-
-Return the eight datatypes used by the typed header and particle-array blocks in a Phantom dump file.
-
-The first and sixth entries are the default integer and real datatypes detected from the file capture pattern. The
-remaining entries correspond to the explicit-width datatypes defined by the Phantom binary format.
-
-# Parameters
-- `file::PhantomFile`: Indexed Phantom file containing the detected default datatypes.
-- `TI::Type`: Default integer datatype, either `Int32` or `Int64`.
-- `TF::Type`: Default real datatype, either `Float32` or `Float64`.
-
-# Returns
-- `Tuple`: Datatypes in the order `(TI, Int8, Int16, Int32, Int64, TF, Float32, Float64)`.
-
-# Notes
-The tuple order matches `PhantomBlockInfo.array_counts` and `PhantomColumnInfo.dtype_index`.
-"""
-@inline phantom_dtypes(:: PhantomFile{P, B, S, R, TI, TF}) where {P, B, S, R, TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE} = (
-    TI,
-    Int8,
-    Int16,
-    Int32,
-    Int64,
-    TF,
-    Float32,
-    Float64,
-)
-
-@inline phantom_dtypes(:: Type{TI}, :: Type{TF}) where {TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE} = (
-    TI,
-    Int8,
-    Int16,
-    Int32,
-    Int64,
-    TF,
-    Float32,
-    Float64,
-)
 
 """
     PhantomFile(filename::AbstractString)
@@ -182,12 +147,55 @@ function PhantomFile(filename :: AbstractString)
     end
 end
 
-"""
-    _build_phantom_file(io::Base.IO, filename::String, ::Type{TI}, ::Type{TF})
+#########################################################################################################################################################################
+############################################################################ Helper Functions ###########################################################################
+#########################################################################################################################################################################
 
-Build a `PhantomFile{P,B,S,R,TI,TF}` after its default datatypes have been detected.
-`P` is the partition count, `B` is the block count per partition, and `S` and `R` count singles and repeated-name groups per block, shared by every partition.
 """
+    phantom_dtypes(file::PhantomFile)
+    phantom_dtypes(::Type{TI}, ::Type{TF})
+
+Return the eight datatypes used by the typed header and particle-array blocks in a Phantom dump file.
+
+The first and sixth entries are the default integer and real datatypes detected from the file capture pattern. The
+remaining entries correspond to the explicit-width datatypes defined by the Phantom binary format.
+
+# Parameters
+- `file::PhantomFile`: Indexed Phantom file containing the detected default datatypes.
+- `TI::Type`: Default integer datatype, either `Int32` or `Int64`.
+- `TF::Type`: Default real datatype, either `Float32` or `Float64`.
+
+# Returns
+- `Tuple`: Datatypes in the order `(TI, Int8, Int16, Int32, Int64, TF, Float32, Float64)`.
+
+# Notes
+The tuple order matches `PhantomBlockInfo.array_counts` and `PhantomColumnInfo.dtype_index`.
+"""
+@inline phantom_dtypes(:: PhantomFile{P, B, S, R, TI, TF}) where {P, B, S, R, TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE} = (
+    TI,
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    TF,
+    Float32,
+    Float64,
+)
+
+@inline phantom_dtypes(:: Type{TI}, :: Type{TF}) where {TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE} = (
+    TI,
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    TF,
+    Float32,
+    Float64,
+)
+
+
+
+# Build indexed Phantom file metadata after detecting the default datatypes.
 function _build_phantom_file(io :: Base.IO, filename :: String, :: Type{TI}, :: Type{TF}) where {TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE}
     # Capture pattern always starts at the beginning of the file
     capture_pattern_offset = Int64(0)
@@ -230,49 +238,81 @@ function _build_phantom_file(io :: Base.IO, filename :: String, :: Type{TI}, :: 
     total_blocks % npartitions == 0 || throw(ArgumentError("Array-block count is not divisible by partition count"))
     blocks_per_partition = div(total_blocks, npartitions)
     return _index_phantom_partitions(io, filename, file_identifier, headers,
-        capture_pattern_offset, file_identifier_offset, global_header_offset,
-        blocks_per_partition, Val(npartitions))
+                                    capture_pattern_offset, file_identifier_offset, global_header_offset,
+                                    blocks_per_partition, Val(npartitions))
 end
 
-"""
-    _phantom_partition_count(headers::PhantomHeaders)
 
-Read the positive integer `nblocks` parameter without changing raw names.
-Absent `nblocks` defaults to one partition for legacy single-partition inputs.
-Ambiguous or invalid declarations are rejected.
-"""
+# Determine the partition count from the `nblocks` header, defaulting to one if absent.
 function _phantom_partition_count(headers :: PhantomHeaders)
     nblocks = nothing
+
+    # Search for the `nblocks` entry across all datatype groups
     for field in fieldnames(typeof(headers))
         header = getfield(headers, field)
 
+        # Find the partition count among individual header entries
         for (key, value) in zip(header.keys, header.content)
             strip(key) == "nblocks" || continue
             isnothing(nblocks) || throw(ArgumentError("Ambiguous nblocks header"))
             nblocks = value
         end
 
-        any(key -> strip(key) == "nblocks", header.group_keys) &&
-            throw(ArgumentError("Ambiguous nblocks header"))
+        # Reject `nblocks` stored as a repeated-name group
+        any(key -> strip(key) == "nblocks", header.group_keys) && throw(ArgumentError("Ambiguous nblocks header"))
     end
 
+    # Default to one partition if `nblocks` is absent
     isnothing(nblocks) && return 1
-    nblocks isa Integer && 1 <= nblocks <= 1_000_000 ||
-        throw(ArgumentError("Invalid partition count: $nblocks"))
+
+    # Partition count verification
+    nblocks isa Integer && 1 <= nblocks <= 1_000_000 || throw(ArgumentError("Invalid partition count: $nblocks"))
+
+    # Return the partition count
     return Int(nblocks)
 end
 
-function _index_phantom_partitions(io :: Base.IO, filename :: String, identifier :: String,
-    headers :: PhantomHeaders{TI, TF}, capture_offset :: Int64, identifier_offset :: Int64,
-    header_offset :: Int64, blocks_per_partition :: Int, :: Val{P}) where {TI, TF, P}
+# Index partition metadata and byte offsets, then construct the PhantomFile.
+function _index_phantom_partitions(
+            io :: Base.IO, 
+            filename :: String, 
+            identifier :: String,
+            headers :: PhantomHeaders{TI, TF}, 
+            capture_offset :: Int64, 
+            identifier_offset :: Int64,
+            header_offset :: Int64, 
+            blocks_per_partition :: Int, 
+            :: Val{P}
+) where {TI, TF, P}
+
+    # Index the metadata and byte offsets of each partition
     indexed = ntuple(Val(P)) do _
+        # Record the starting offset of the block metadata
         metadata_offset = Int64(position(io))
+
+        # Read particle counts and datatype array counts for each block
         counts, arrays = _read_particle_block_metadata(io, metadata_offset, blocks_per_partition)
+
+        # Record the starting offset of the particle data section
         data_offset = Int64(position(io))
+
+        # Read column metadata and locate data records without loading particle values
         blocks = _read_particle_block_offset(io, data_offset, counts, arrays, TI, TF)
+
+        # Return the partition metadata and its section offsets
         return PhantomPartitionInfo(Tuple(blocks)), PhantomPartitionOffsets(metadata_offset, data_offset)
     end
+
+    # Extract the metadata of all partitions
     partitions = map(first, indexed)
+
+    # Construct the section offset index
     sections = PhantomSectionOffsets{P}(capture_offset, identifier_offset, header_offset, map(last, indexed))
+
+    # Return the indexed Phantom file metadata
     return PhantomFile(filename, identifier, headers, sections, partitions; file_tags = _parse_file_tags(identifier))
 end
+
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

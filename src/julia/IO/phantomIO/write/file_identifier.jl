@@ -1,8 +1,8 @@
-const _PARTICLEIO_PROJECT_FILE = normpath(joinpath(@__DIR__, "..", "..", "..", "..", "..", "Project.toml"))
-Base.include_dependency(_PARTICLEIO_PROJECT_FILE)
-const _PARTICLEIO_OUTPUT_VERSION = TOML.parsefile(_PARTICLEIO_PROJECT_FILE)["version"]
+#########################################################################################################################################################################
+########################################################################### Helper functions ############################################################################
+#########################################################################################################################################################################
 
-"""Generate a Phantom identifier with the ParticleIO version and timestamp."""
+# Generate a Phantom identifier with the ParticleIO version and timestamp.
 function _particleio_file_identifier(file_tags :: Vector{Symbol} = Symbol[])
     names = String.(file_tags)
     for name in names
@@ -12,11 +12,12 @@ function _particleio_file_identifier(file_tags :: Vector{Symbol} = Symbol[])
     end
     tags = isempty(names) ? "" : " (" * join(names, '+') * ")"
     timestamp = Dates.format(Dates.now(), "dd/mm/yyyy HH:MM:SS.s")
-    identifier = "FT:Phantom:ParticleIO:$(_PARTICLEIO_OUTPUT_VERSION)$tags: $timestamp"
+    identifier = "FT:Phantom:ParticleIO:$(ParticleIO.version())$tags: $timestamp"
     ncodeunits(identifier) <= 100 || throw(ArgumentError("File identifier exceeds 100 bytes"))
     return identifier
 end
 
+# Write the file identifier as a space-padded 100-byte record at the specified offset.
 @inline function _write_file_identifier(io :: Base.IO, byte_offset :: Integer, content :: String)
     # Encode the file identifier as bytes
     content_bytes = codeunits(content)
@@ -38,3 +39,7 @@ end
     ## Current offset: byte_offset + 108
     return nothing
 end
+
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

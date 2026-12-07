@@ -1,9 +1,8 @@
-"""
-    _read_particle_block_metadata(io::Base.IO, byte_offset::Integer, nblocks::Integer)
+#########################################################################################################################################################################
+########################################################################### Helper functions ############################################################################
+#########################################################################################################################################################################
 
-Read metadata for one partition with `nblocks` array blocks.
-The global total-count record is consumed separately by the file constructor.
-"""
+# Read metadata for one partition with `nblocks` array blocks.
 @inline function _read_particle_block_metadata(io :: Base.IO, byte_offset :: Integer, nblocks :: Integer)
     0 <= nblocks <= 1_000_000 || throw(ArgumentError("Invalid array-block count: $nblocks"))
     seek(io, byte_offset)
@@ -40,3 +39,7 @@ The global total-count record is consumed separately by the file constructor.
     ## Current offset: byte_offset + 48nblocks
     return block_particle_counts, block_array_counts
 end
+
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

@@ -1,10 +1,8 @@
-"""
-    _write_particle_block_metadata(io::Base.IO, blocks::Union{Tuple{Vararg{PhantomBlockInfo}}, AbstractVector{PhantomBlockInfo}})
+#########################################################################################################################################################################
+########################################################################### Helper functions ############################################################################
+#########################################################################################################################################################################
 
-Write one partition's metadata records at the current position.
-The enclosing file writer emits the global total array-block count once.
-Each metadata payload contains an Int64 particle count and eight Int32 array counts.
-"""
+# Write one partition's metadata records at the current position.
 @inline function _write_particle_block_metadata(io :: Base.IO, blocks :: Union{Tuple{Vararg{PhantomBlockInfo}}, AbstractVector{PhantomBlockInfo}})
     length(blocks) <= 1_000_000 || throw(ArgumentError("Too many particle blocks"))
     for block in blocks
@@ -21,3 +19,7 @@ Each metadata payload contains an Int64 particle count and eight Int32 array cou
     ## Bytes consumed: 48length(blocks)
     return nothing
 end
+
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

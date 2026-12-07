@@ -1,8 +1,38 @@
-"""
-    _read_global_header_block!(io::Base.IO, buffers, ::Type{T})
+#########################################################################################################################################################################
+########################################################################### Helper functions ############################################################################
+#########################################################################################################################################################################
 
-Read one typed Phantom global-header block and return its keys and values.
-"""
+# Read all eight typed Phantom global-header blocks beginning at `byte_offset`.
+@inline function _read_global_header(io :: Base.IO, byte_offset :: Integer, :: Type{TI}, :: Type{TF}) where {TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE}
+    # Allocate buffers for keys and data
+    buffers = ntuple(_ -> Vector{UInt8}(undef, 0), 2)
+
+    # Move the cursor to the position
+    seek(io, byte_offset)
+
+    # Phantom has 8 blocks for headers
+    dtypes = (TI, Int8, Int16, Int32, Int64, TF, Float32, Float64)
+
+    # Run through all data types
+    blocks = map(dtypes) do dtype
+        keys, data = _read_global_header_block!(io, buffers, dtype)
+        return keys, data
+    end
+    dtypes_keys = map(first, blocks)
+    dtypes_data = map(last, blocks)
+
+    ## Bytes consumed:
+    ## sum(12 + (nvars[i] > 0 ? 16 + (16 + sizeof(dtypes[i])) * nvars[i] : 0)
+    ##     for i in eachindex(dtypes))
+    ## Current offset: byte_offset + bytes consumed
+    return dtypes_keys, dtypes_data
+end
+
+#########################################################################################################################################################################
+######################################################################## Inner helper functions #########################################################################
+#########################################################################################################################################################################
+
+# Read one typed Phantom global-header block and return its keys and values.
 @inline function _read_global_header_block!(io :: Base.IO, buffers :: NTuple{2, Vector{UInt8}}, :: Type{T}) where {T <: _PHANTOM_TYPE}
     # Allocate buffer for the variable count
     buffer = MVector{4, UInt8}(undef)
@@ -45,35 +75,6 @@ Read one typed Phantom global-header block and return its keys and values.
     return keys, data
 end
 
-"""
-    _read_global_header(io::Base.IO, byte_offset::Integer, ::Type{TI}, ::Type{TF})
-
-Read all eight typed Phantom global-header blocks beginning at `byte_offset`.
-
-Return `(keys, data)` retaining original names and their order, including duplicates.
-Each name retains all 16 bytes, including whitespace. Strip padding and rename keys only when constructing analysis parameters.
-"""
-@inline function _read_global_header(io :: Base.IO, byte_offset :: Integer, :: Type{TI}, :: Type{TF}) where {TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE}
-    # Allocate buffers for keys and data
-    buffers = ntuple(_ -> Vector{UInt8}(undef, 0), 2)
-
-    # Move the cursor to the position
-    seek(io, byte_offset)
-
-    # Phantom has 8 blocks for headers
-    dtypes = (TI, Int8, Int16, Int32, Int64, TF, Float32, Float64)
-
-    # Run through all data types
-    blocks = map(dtypes) do dtype
-        keys, data = _read_global_header_block!(io, buffers, dtype)
-        return keys, data
-    end
-    dtypes_keys = map(first, blocks)
-    dtypes_data = map(last, blocks)
-
-    ## Bytes consumed:
-    ## sum(12 + (nvars[i] > 0 ? 16 + (16 + sizeof(dtypes[i])) * nvars[i] : 0)
-    ##     for i in eachindex(dtypes))
-    ## Current offset: byte_offset + bytes consumed
-    return dtypes_keys, dtypes_data
-end
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

@@ -1,9 +1,8 @@
-"""
-    _write_capture_pattern(io::Base.IO, ::Type{TI}, ::Type{TF})
+#########################################################################################################################################################################
+########################################################################### Helper functions ############################################################################
+#########################################################################################################################################################################
 
-Write the capture pattern for the specified default datatypes, using format version 1.
-Record markers are Int32 regardless of TI. Values use native byte order, matching the reader.
-"""
+# Write the capture pattern for the specified default datatypes, using format version 1.
 @inline function _write_capture_pattern(io :: Base.IO, :: Type{TI}, :: Type{TF}) where {TI <: _PHANTOM_INT_TYPE, TF <: _PHANTOM_REAL_TYPE}
     tag = Int32(4sizeof(TI) + sizeof(TF))
 
@@ -19,3 +18,7 @@ Record markers are Int32 regardless of TI. Values use native byte order, matchin
     ## Bytes consumed: 8 + 4sizeof(TI) + sizeof(TF)
     return nothing
 end
+
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

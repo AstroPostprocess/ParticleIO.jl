@@ -25,7 +25,8 @@ module IO
 
 using .Threads
 using DataFrames
-import Dates, TOML
+import Dates
+import ..ParticleIO
 using StaticArrays: MVector
 using ParticleIO.Particles
 
@@ -44,6 +45,14 @@ include(joinpath(@__DIR__, "phantomIO", "struct", "PhantomBlockData.jl"))
 include(joinpath(@__DIR__, "phantomIO", "struct", "PhantomPartitionData.jl"))
 include(joinpath(@__DIR__, "phantomIO", "struct", "PhantomData.jl"))
 
+# Display methods
+include(joinpath(@__DIR__, "phantomIO", "show", "PhantomHeaders.jl"))
+include(joinpath(@__DIR__, "phantomIO", "show", "PhantomSectionOffsets.jl"))
+include(joinpath(@__DIR__, "phantomIO", "show", "PhantomBlockData.jl"))
+include(joinpath(@__DIR__, "phantomIO", "show", "PhantomPartitionData.jl"))
+include(joinpath(@__DIR__, "phantomIO", "show", "PhantomFile.jl"))
+include(joinpath(@__DIR__, "phantomIO", "show", "PhantomData.jl"))
+
 # Binary readers
 include(joinpath(@__DIR__, "phantomIO", "read", "fortran_block.jl"))
 include(joinpath(@__DIR__, "phantomIO", "read", "phantom_datatype.jl"))
@@ -52,7 +61,6 @@ include(joinpath(@__DIR__, "phantomIO", "read", "global_header.jl"))
 include(joinpath(@__DIR__, "phantomIO", "read", "particle_block_metadata.jl"))
 include(joinpath(@__DIR__, "phantomIO", "read", "particle_block_offset.jl"))
 include(joinpath(@__DIR__, "phantomIO", "read", "column.jl"))
-include(joinpath(@__DIR__, "phantomIO", "read", "show.jl"))
 include(joinpath(@__DIR__, "phantomIO", "read_phantom.jl"))
 
 # Binary writers

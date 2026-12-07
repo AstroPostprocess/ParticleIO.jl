@@ -1,44 +1,6 @@
-"""
-    _validate_phantom_output(file::PhantomFile, block_data::PhantomData)
-
-Validate the metadata and nested column vectors before any output is modified.
-"""
-function _validate_phantom_output(file :: PhantomFile{P, B, S, R}, data :: PhantomData{P, B, S, R}) where {P, B, S, R}
-    data.metadata === file || throw(ArgumentError("Data must share the supplied file metadata"))
-    _phantom_partition_count(file.headers) == P || throw(ArgumentError("Header nblocks does not match partition count"))
-    Int128(B) * P <= 1_000_000 || throw(ArgumentError("Too many particle blocks"))
-    for field in fieldnames(typeof(file.headers))
-        _validate_header_block(getfield(file.headers, field))
-    end
-    dtypes = phantom_dtypes(file)
-    for partition in data.partitions, block in partition.blocks
-        _validate_block_vectors(block, dtypes)
-        for location in _physical_column_locations(block.metadata)
-            column = _column_info(block.metadata, location)
-            values = _column_vector(block, location)
-            ncodeunits(column.name) <= 16 || throw(ArgumentError("Column name exceeds 16 bytes"))
-            length(values) <= div(typemax(Int32), sizeof(eltype(values))) ||
-                throw(ArgumentError("Column record exceeds the Int32 byte-count limit"))
-        end
-    end
-    return nothing
-end
-
-function _write_data(io :: Base.IO, file :: PhantomFile{P, B, S, R, TI, TF}, data :: PhantomData{P, B, S, R}, identifier :: String) where {P, B, S, R, TI, TF}
-    _write_capture_pattern(io, TI, TF)
-    _write_file_identifier(io, position(io), identifier)
-    _write_global_header(io, file.headers)
-    _write_fortran_block(io, Int32[P * B])
-    for partition in data.partitions
-        _write_particle_block_metadata(io, partition.metadata.blocks)
-        for block in partition.blocks
-            for location in _physical_column_locations(block.metadata)
-                _write_column(io, _column_info(block.metadata, location), _column_vector(block, location))
-            end
-        end
-    end
-    return nothing
-end
+#########################################################################################################################################################################
+########################################################################### Public functions ############################################################################
+#########################################################################################################################################################################
 
 """
     write_data(io::Base.IO, data::PhantomData)
@@ -97,3 +59,50 @@ function write_data(filename :: AbstractString, data :: PhantomData; overwrite :
     end
     return nothing
 end
+
+#########################################################################################################################################################################
+######################################################################## Inner helper functions #########################################################################
+#########################################################################################################################################################################
+
+# Validate the metadata and nested column vectors before any output is modified.
+function _validate_phantom_output(file :: PhantomFile{P, B, S, R}, data :: PhantomData{P, B, S, R}) where {P, B, S, R}
+    data.metadata === file || throw(ArgumentError("Data must share the supplied file metadata"))
+    _phantom_partition_count(file.headers) == P || throw(ArgumentError("Header nblocks does not match partition count"))
+    Int128(B) * P <= 1_000_000 || throw(ArgumentError("Too many particle blocks"))
+    for field in fieldnames(typeof(file.headers))
+        _validate_header_block(getfield(file.headers, field))
+    end
+    dtypes = phantom_dtypes(file)
+    for partition in data.partitions, block in partition.blocks
+        _validate_block_vectors(block, dtypes)
+        for location in _physical_column_locations(block.metadata)
+            column = _column_info(block.metadata, location)
+            values = _column_vector(block, location)
+            ncodeunits(column.name) <= 16 || throw(ArgumentError("Column name exceeds 16 bytes"))
+            length(values) <= div(typemax(Int32), sizeof(eltype(values))) ||
+                throw(ArgumentError("Column record exceeds the Int32 byte-count limit"))
+        end
+    end
+    return nothing
+end
+
+# Write the capture pattern, identifier, headers, and particle records in physical column order.
+function _write_data(io :: Base.IO, file :: PhantomFile{P, B, S, R, TI, TF}, data :: PhantomData{P, B, S, R}, identifier :: String) where {P, B, S, R, TI, TF}
+    _write_capture_pattern(io, TI, TF)
+    _write_file_identifier(io, position(io), identifier)
+    _write_global_header(io, file.headers)
+    _write_fortran_block(io, Int32[P * B])
+    for partition in data.partitions
+        _write_particle_block_metadata(io, partition.metadata.blocks)
+        for block in partition.blocks
+            for location in _physical_column_locations(block.metadata)
+                _write_column(io, _column_info(block.metadata, location), _column_vector(block, location))
+            end
+        end
+    end
+    return nothing
+end
+
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

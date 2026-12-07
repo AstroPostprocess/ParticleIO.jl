@@ -1,11 +1,8 @@
-"""
-    _read_file_identifier(io::Base.IO, byte_offset::Integer)
+#########################################################################################################################################################################
+########################################################################### Helper functions ############################################################################
+#########################################################################################################################################################################
 
-Read the 100-byte Phantom file identifier record at `byte_offset`.
-
-Return a `String` preserving all payload bytes, including leading and trailing whitespace.
-Use `rstrip` on the returned value when a display without trailing padding is desired.
-"""
+# Read the 100-byte Phantom file identifier record at `byte_offset`.
 @inline function _read_file_identifier(io :: Base.IO, byte_offset :: Integer)
     # Allocate buffer for data
     buffer = Vector{UInt8}(undef, 0)
@@ -26,7 +23,7 @@ Use `rstrip` on the returned value when a display without trailing padding is de
     return file_identifier
 end
 
-"""Parse the parenthesized physics tags, preserving case and order; malformed or absent lists are empty."""
+# Parse the parenthesized physics tags, preserving case and order; malformed or absent lists are empty.
 function _parse_file_tags(identifier :: AbstractString)
     matched = match(r"^[^()\r\n]*\(([^()\r\n]*)\)(?:\s*:|\s*$)", identifier)
     isnothing(matched) && return Symbol[]
@@ -34,3 +31,7 @@ function _parse_file_tags(identifier :: AbstractString)
     any(name -> isempty(name) || any(iscntrl, name), names) && return Symbol[]
     return Symbol.(names)
 end
+
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################

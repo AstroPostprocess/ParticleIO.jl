@@ -1,7 +1,11 @@
+#########################################################################################################################################################################
+########################################################################### Helper functions ############################################################################
+#########################################################################################################################################################################
+
+# Validate header lengths, group types, unique names, and record size limits before writing.
 function _validate_header_block(header :: PhantomHeader{T}) where {T}
     length(header.keys) == length(header.content) || throw(DimensionMismatch("Header keys and content must have equal lengths"))
-    length(header.group_keys) == length(header.group_content) == length(header.group_lengths) ||
-        throw(DimensionMismatch("Header group fields must have equal lengths"))
+    length(header.group_keys) == length(header.group_content) == length(header.group_lengths) || throw(DimensionMismatch("Header group fields must have equal lengths"))
     for (values, n) in zip(header.group_content, header.group_lengths)
         length(values) == n && n >= 2 || throw(DimensionMismatch("Invalid header group length"))
         all(value -> value isa T, values) || throw(ArgumentError("Header group values must have type $T"))
@@ -18,14 +22,22 @@ function _validate_header_block(header :: PhantomHeader{T}) where {T}
     return nothing
 end
 
-"""
-    _write_global_header_block(io::Base.IO, header::PhantomHeader{T})
+# Write all eight typed header groups in format order at the current stream position.
+function _write_global_header(io :: Base.IO, headers :: PhantomHeaders)
+    for field in fieldnames(typeof(headers))
+        _validate_header_block(getfield(headers, field))
+    end
+    for field in fieldnames(typeof(headers))
+        _write_global_header_block(io, getfield(headers, field))
+    end
+    return nothing
+end
 
-Write one typed global-header block at the current stream position and return `nothing`.
-Write an `Int32` variable-count record, followed by name and value records only when the count is nonzero.
-Singles are written first, followed by groups in member order. Raw names are padded to 16 bytes.
-Validate counts, group types and name widths before writing.
-"""
+#########################################################################################################################################################################
+######################################################################## Inner helper functions #########################################################################
+#########################################################################################################################################################################
+
+# Write one typed global-header block at the current stream position and return `nothing`.
 @inline function _write_global_header_block(io :: Base.IO, header :: PhantomHeader{T}) where {T <: _PHANTOM_TYPE}
     _validate_header_block(header)
     nvars = length(header.content) + sum(header.group_lengths)
@@ -60,18 +72,6 @@ Validate counts, group types and name widths before writing.
     return nothing
 end
 
-"""
-    _write_global_header(io::Base.IO, headers::PhantomHeaders)
-
-Write all eight typed header groups in format order at the current stream position.
-Validate all groups before writing. Empty groups still receive a zero-count record.
-"""
-function _write_global_header(io :: Base.IO, headers :: PhantomHeaders)
-    for field in fieldnames(typeof(headers))
-        _validate_header_block(getfield(headers, field))
-    end
-    for field in fieldnames(typeof(headers))
-        _write_global_header_block(io, getfield(headers, field))
-    end
-    return nothing
-end
+#########################################################################################################################################################################
+#########################################################################################################################################################################
+#########################################################################################################################################################################
